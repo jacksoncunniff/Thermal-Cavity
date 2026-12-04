@@ -3,6 +3,7 @@ from numba import jit
 
 from src.field import Fields
 
+
 @jit(nopython=True)
 def ADI(aP, aE, aW, aN, aS, rhs: np.ndarray, field_of_interest: np.ndarray, Nx, Nz) -> np.ndarray:
         """Implementation of alternating-direction implicit method that will sweep row by row across the computational
@@ -123,7 +124,11 @@ def gradient(field: np.ndarray):
 
     return gradient_field
 
-def lapalcian(fields):
+def linear(x):
+    # Viscous / linear operator that performs a laplace operation on field varaible passed
+    # 
+
+
 
 
     pass
@@ -141,3 +146,27 @@ def divergence(fields):
 
 def poisson(fields):
     pass
+
+
+class Operators:
+
+    def __init__(self,
+        order: int,
+        Nx: int,
+        Ny: int,
+        Nz: int,
+
+    ):
+
+        self.order = order
+        self._Nx = Nx
+        self._Ny = Ny
+        self._Nz = Nz
+
+
+    def _createOperators() -> None:
+
+        pass
+
+
+

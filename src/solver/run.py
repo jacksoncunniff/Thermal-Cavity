@@ -18,6 +18,10 @@ def setup():
     parser.add_argument("--ny", type=int, default=32)
     parser.add_argument("--nz", type=int, default=32)
     parser.add_argument("--dt", type=float, default=1e-6)
+    parser.add_argument("--re", type=int, default=100)
+    parser.add_argument("--tdiff", type=float, default=100.0)
+    parser.add_argument("--o", type=str, default="results/")    # output folder
+
     # parser.add_argument("--steps", type=int, default=10)
     parser.add_argument("--mode", type=str, default="SPSOLVE")
 
@@ -30,20 +34,6 @@ def setup():
 
     return mesh
 
-
-def run():
-    
-
-    pass
-
-def save_data(fileName: str):
-    
-    project_dir = str(Path(__file__).parent.parent.parent)
-    savePath = project_dir + "/results/" + fileName
-
-    print(savePath)
-
-    pass
 
 
 if __name__ == "__main__":
