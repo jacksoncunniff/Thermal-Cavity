@@ -1,7 +1,8 @@
 import numpy as np
 from numba import jit
+from scipy.sparse import diags_array, csr_array, kron, eye_array
 
-from src.field import Fields
+from src.solver.field import Fields
 
 
 @jit(nopython=True)
@@ -116,37 +117,6 @@ def _TDMA(a, b, c, d):
         x[i] = (d[i] - c[i] * x[i+1]) / b[i]
     return x
 
-def gradient(field: np.ndarray):
-
-    # shape of array expected to be column vector (N, 1)
-    N = field.shape()[0] 
-    
-
-    return gradient_field
-
-def linear(x):
-    # Viscous / linear operator that performs a laplace operation on field varaible passed
-    # 
-
-
-
-
-    pass
-
-def nonlinear(fields: Fields):
-    # this operator assumes that the ddx terms are up to date
-    U = -(fields.u * fields.dudx) - (fields.v * fields.dudy)
-    V = -(fields.u * fields.dvdx) - (fields.v * fields.dvdy)
-    return U,V
-
-
-def divergence(fields):
-    
-    pass
-
-def poisson(fields):
-    pass
-
 
 class Operators:
 
@@ -155,18 +125,86 @@ class Operators:
         Nx: int,
         Ny: int,
         Nz: int,
+        dx: float,
+        dy: float,
+        dz: float
 
     ):
 
         self.order = order
-        self._Nx = Nx
-        self._Ny = Ny
-        self._Nz = Nz
+        self.Nx = Nx+2
+        self.Ny = Ny+2
+        self.Nz = Nz+2
+
+        self.N = self.Nx*self.Ny
+        self.dx = dx
+        self.dy = dy
+        self.dz = dz
+        self._createOperators()
+
+        # self.Dx = np.shape((self.N, self.N))
+        # self.Dy = np.shape((self.N, self.N))
+        # self.Dxx = np.shape((self.N, self.N))
+        # self.Dyy = np.shape((self.N, self.N))
 
 
-    def _createOperators() -> None:
 
-        pass
+    def _createOperators(self) -> None:
+
+        def stencils(n, h):
+            ones = np.ones(n - 1)
+
+            first = diags_array(
+                [-ones, ones],
+                offsets=[-1, 1],
+                shape=(n, n),
+                format="csr",
+            ) / (2 * h)
+
+            second = diags_array(
+                [ones, -2 * np.ones(n), ones],
+                offsets=[-1, 0, 1],
+                shape=(n, n),
+                format="csr",
+            ) / h**2
+
+            return first, second
+
+        dx, dxx = stencils(self.Nx, self.dx)
+        dy, dyy = stencils(self.Ny, self.dy)
+        ix = eye_array(self.Nx, format="csr")
+        iy = eye_array(self.Ny, format="csr")
+
+        self.Dx = kron(iy, dx, format="csr")
+        self.Dy = kron(dy, ix, format="csr")
+        self.Dxx = kron(iy, dxx, format="csr")
+        self.Dyy = kron(dyy, ix, format="csr")
 
 
+    def gradx(self, vector: np.ndarray):
+        # shape of array expected to be column vector (N, 1)
+        return self.Dx @ vector
+    
+    def grady(self, vector: np.ndarray):
+        # shape of array expected to be column vector (N, 1)
+        return self.Dy @ vector
+
+    def linear(self, x: np.ndarray):
+        # Viscous / linear operator that performs a laplace operation on field varaible passed
+
+        return self.Dxx @ x + self.Dyy @ x
+
+    def nonlinear(self, u, v):
+        U = -(u * (self.Dx @ u)) - (v * (self.Dy @ u))
+        V = -(u * (self.Dx @ v)) - (v * (self.Dy @ v))
+        return U,V
+
+
+    def divergence(self, x, y):
+        # x & y are flat vectors
+        return self.Dx @ x + self.Dy @ y
+
+    def poisson(self):
+        
+        return (self.Dxx + self.Dyy)
 

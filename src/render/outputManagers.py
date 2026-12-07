@@ -1,34 +1,42 @@
 import io
+import csv
 import logging
+from pathlib import Path
 import matplotlib.pyplot as plt
-from patalib import Path
-
-class IOManager():
-
-    def __init__(
+import numpy as np
 
 
+class LogManager:
+    def __init__(self, path, columns=None):
+        self.path = Path(path)
+        self.columns = columns
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        
+        if columns is not None:
+            self.configure_log(columns)
 
-    ):
+    def configure_log(self, columns):
+        if self.columns is not None:
+            raise RuntimeError("The diagnostics log is already configured.")
+
+        columns = tuple(columns)
+        with self.path.open("w", newline="") as file:
+            csv.DictWriter(file, fieldnames=columns).writeheader()
+        self.columns = columns
 
 
-        pass
+    def record(self, **values):
+        with self.path.open("a", newline="") as file:
+            csv.DictWriter(file, fieldnames=self.columns).writerow(values)
 
-    pass
+class IOManager:
+    def __init__(self, directory: str):
+        self.directory = Path(directory)
+        self.directory.mkdir(parents=True, exist_ok=True)
 
-class LogManager():
-
-    def __init__(
-
-
-
-    ):
-
-
-        pass
-
-
-    pass
+    def snapshot(self, step, time, **fields):
+        path = self.directory / f"fields_{step:06d}.npz"
+        np.savez_compressed(path, step=step, time=time, **fields)
 
 
 

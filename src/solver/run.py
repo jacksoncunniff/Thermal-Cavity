@@ -1,14 +1,19 @@
 import io
-from pathlib import Path
+import h5py
 import argparse
 from numba import jit
-import h5py
+from pathlib import Path
+import matplotlib.pyplot as plt
 
 # Local imports
-from utils                  import *
-from mesh                   import *
-from momentum               import *
-from boundary_conditions    import *
+from src.solver.utils               import *
+from src.solver.mesh                import *
+from src.solver.solver              import *
+from src.solver.boundary_conditions import *
+
+from src.render.outputManagers import IOManager
+from src.render.plot import Plotter
+
 
 def setup():
     parser = argparse.ArgumentParser(
@@ -18,28 +23,67 @@ def setup():
     parser.add_argument("--ny", type=int, default=32)
     parser.add_argument("--nz", type=int, default=32)
     parser.add_argument("--dt", type=float, default=1e-6)
-    parser.add_argument("--re", type=int, default=100)
-    parser.add_argument("--tdiff", type=float, default=100.0)
-    parser.add_argument("--o", type=str, default="results/")    # output folder
+    parser.add_argument("--t", type=float, default=10)
+    parser.add_argument("--re", type=float, default=100)
+    parser.add_argument("--ulid", type=float, default=1)
+    parser.add_argument("--ord", type=int, default=2)
+    parser.add_argument("--o", type=Path, default=Path.cwd() / "results", help="Output directory (default: ./results)")    # output folder
 
+    # parser.add_argument("--tdiff", type=float, default=100.0)
     # parser.add_argument("--steps", type=int, default=10)
-    parser.add_argument("--mode", type=str, default="SPSOLVE")
+    # parser.add_argument("--mode", type=str, default="SPSOLVE")
 
     args = parser.parse_args()
     x = 1 # [m] 
     y = 1 # [m]
     z = 1 # [m]
-    # steps = args.steps
-    mesh: Mesh = Mesh(x, y, z, args.nx,args.ny, args.nz, args.dt)
 
-    return mesh
+    mesh: Mesh = Mesh(x, y, z, args.nx,args.ny, args.nz, args.dt)
+    iomanager = IOManager(args.o)
+    logger = LogManager(args.o / "diagnostics.csv", columns=None)
+
+    vars = {
+        "time":args.t,
+        "Re": args.re,
+        "order": args.ord,
+        "ulid": args.ulid,
+    }
+
+
+    return mesh, iomanager, logger, vars
 
 
 
 if __name__ == "__main__":
 
-    # vars = setup()
-    # print(f"Mesh size:  {vars.Nx}")
-    save_data("test")
+    mesh, iomanager, logger, vars = setup()
+    plots = Plotter(iomanager.directory, mesh)
+    operators = Operators(
+        order=vars["order"],
+        Nx=mesh.Nx,
+        Ny=mesh.Ny,
+        Nz=mesh.Nz,
+        dx=mesh.dx,
+        dy=mesh.dy,
+        dz=mesh.dz
+        )
 
-    pass
+    F = Fields(mesh.Nx+2, mesh.Ny+2)
+
+    solver = Solver(
+        mesh=mesh, 
+        fields=F, 
+        Re=vars["Re"],
+        tmax=vars["time"], 
+        ops=operators,
+        ulid=vars["ulid"],
+        io=iomanager,
+        logger=logger
+        )   
+
+    solver.run()
+    fig, ax = plots.plot2DVector(F.u, F.v, "x", "y", "test")
+    plt.show()
+
+
+    

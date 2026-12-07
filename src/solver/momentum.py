@@ -6,11 +6,3 @@ from dataclasses import dataclass
 class MomentumSolver:
     
     pass
-
-
-def pressure_correction(p, u, v):
-    """
-    Takes in 
-    """
-
-    return p
