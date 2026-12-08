@@ -11,13 +11,13 @@ PYTHON="$PROJECT_DIR/.venv/bin/python"
 # echo "$PROJECT_DIR"
 # echo "$PYTHON"
 
-nx=32
-ny=32
+nx=128
+ny=128
 nz=32
-dt=1e-2
-t=2
-re=100
-ulid=1
+dt=1e-3
+t=8
+re=1000
+ulid=5
 ord=2
 
 
