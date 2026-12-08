@@ -8,7 +8,7 @@ class Mesh:
     Ly: float
     Lz: float
 
-    # cell counts per direction
+    # cell counts per direction -- WITHOUT GHOST CELLS
     Nx: int
     Ny: int
     Nz: int

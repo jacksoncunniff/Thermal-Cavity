@@ -204,7 +204,24 @@ class Operators:
         # x & y are flat vectors
         return self.Dx @ x + self.Dy @ y
 
-    def poisson(self):
+    # def poisson(self):
         
-        return (self.Dxx + self.Dyy)
+    #     return (self.Dxx + self.Dyy)
 
+    def poisson(self):
+        nx, ny = self.Nx, self.Ny
+        grid = np.arange((ny) * (nx)).reshape(ny, nx)
+        physical = grid[1:-1, 1:-1].ravel()
+
+        L = (self.Dxx + self.Dyy).tocsr()
+
+        # index only the physical rows and columns to remove unnecessary equations and variables
+        A = L[physical, :][:, physical]
+
+        # Fold each omitted ghost coefficient into the diagonal.
+        # Valid for the standard five-point stencil with phi_ghost = phi_adjacent.
+        row_sums = np.asarray(A.sum(axis=1)).ravel()
+        A = A - diags_array(
+            [row_sums], offsets=[0], shape=A.shape, format="csr"
+        )
+        return A.tocsr()

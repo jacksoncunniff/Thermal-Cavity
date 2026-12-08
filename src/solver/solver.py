@@ -1,12 +1,11 @@
 import numpy as np
 from scipy.linalg import solve
 from scipy.sparse import csr_array
-from scipy.sparse.linalg import spsolve
+from scipy.sparse.linalg import spsolve, gmres, LinearOperator, spilu
 from numba import jit
 
 from src.solver.mesh import Mesh
 from src.solver.field import Fields
-from src.solver.utils import check_rank
 from src.solver.energy import EnergyModule
 from src.solver.operators import Operators
 from src.solver.boundary_conditions import *        # explicitly import later
@@ -56,11 +55,12 @@ class Solver:
         log = self.logger
         log.configure_log(("step", "time", "continuity"))
 
+        A, A0, M, pinIdx = self._setup_preconditioners()
+
         while t < tmax:
 
             # Enfoce/update boundary conditions
             self._boundary_conditions(t) # requires a time step to check if there are periodic/time dependent functions in BC          
-
 
             # Predictor Step - pressure-free
             N1 = N(F.u, F.v)            # nonlinear operator evaluated for new time step
@@ -68,21 +68,28 @@ class Solver:
             F.u_star = (dt/2) * (3 * N1[0] - N0[0]) + (dt/2) * (1/self.Re) * L(F.u + F.u_star) + F.u
             F.v_star = (dt/2) * (3 * N1[1] - N0[1]) + (dt/2) * (1/self.Re) * L(F.v + F.v_star) + F.v
 
+            # Enforce u_star & v_star boundary conditions
+            self._star_boundary_conditions()
+
             # Corrector Step
-            phi, iters, continuity = self.poisson_solve()
+            phi, iters, continuity = self.poisson_solve(A, A0, M, pinIdx)
 
             # update from corrector 
             F.u = -dt * Gx(phi) + F.u_star
             F.v = -dt * Gy(phi) + F.v_star
             F.pressure += phi
 
-            F.u_old = F.u.copy() #do these need to be above corrector update
+            # once updated for this step, copy them to old set for next time iteration
+            F.u_old = F.u.copy()
             F.v_old = F.v.copy()
+            # End of fraction step method
+            # =================================
 
 
             if (t+dt)>tmax:
                 t = tmax
             t += dt
+            print(t)
 
             step= round(t/tmax)
             log.record(
@@ -94,35 +101,57 @@ class Solver:
             save_interval=10
             if step % save_interval == 0:
                 self.iomanager.snapshot(step, t, u=F.u, v=F.v, phi=phi, temperature=F.T)
- 
 
 
-    def poisson_solve(self, atol = 1e-6) -> np.ndarray:
+    def poisson_solve(self, A, A0, M, pinIdx) -> np.ndarray:
         # assemble coeff. matrix from discretized poisson operator
         
         #TODO - to sparse format later, csc or csr
-        A = self.ops.poisson().copy()
-        x = np.zeros_like(A)
-        b = (1/self.mesh.dt) * self.ops.divergence(self.fields.u_star, self.fields.v_star)
+        ny, nx = self.fields.ny, self.fields.nx  # includes ghost layers
+        pin = pinIdx
 
-        # res = 1.0
-        # res = b - A @ x
+        divu = self.ops.divergence(self.fields.u_star, self.fields.v_star)
+        divu = divu.reshape(ny, nx)[1:-1, 1:-1].ravel()
+        b = (1/self.mesh.dt) * divu
+        b_original = b.copy()
+        self.x0 = None
 
         # Pin method for indeterminant systems, take middle row and pin pressure value to 0
-        mid = round(np.size(A, axis=0)/2)
-        A[mid, :] = 0
-        A[mid, mid] = 1
-        b[mid] = 0
+        _b = b[pin].copy()
+        b[pin] = 0
         
 
-        x = spsolve(A, b) # use direct solving from scipy for now
-                        # TODO - implement iterative solving with tolerance and iter limits
+        b = np.asarray(b).reshape(-1)
+        x, info = gmres(A, b, x0=self.x0, M=M, rtol=0.0, atol=1e-7)
+        
+        if info != 0:
+            raise RuntimeError(f"Pressure GMRES did not converge: {info}")
 
-        # check_rank(self.fields.pressure)
+        self.x0 = x
 
+        solve_residual = b - A @ x
+        original_residual = b_original - A0 @ x
+
+        print("GMRES residual max:", np.max(np.abs(solve_residual)))
+        print("original residual max:", np.max(np.abs(original_residual)))
+        # print("original residual at pin:", original_residual[pin])
+
+        ax = A @ x
+        residual = b - ax
+
+        rhs = b_original.reshape(self.ops.Ny-2, self.ops.Nx-2)[1:-1, 1:-1]
+
+        print("physical RHS sum:", b_original.sum())
+        # print("physical RHS absolute sum:", np.abs(b_original).sum())
+
+        # print("GMRES exit code:", exit_code)
+        # print("max absolute residual:", np.linalg.norm(residual, ord=np.inf))
+
+        continuity = self.mesh.dt * original_residual
+        
         iters=0
-        continuity = b - self.mesh.dt * self.ops.linear(x)
-        return x, iters, continuity
+        phi = np.pad(x.reshape(ny-2, nx-2), pad_width=1, mode="edge").ravel()
+        return phi, iters, continuity
 
 
     def _boundary_conditions(self, time: float) -> None:
@@ -148,3 +177,39 @@ class Solver:
         
 
 
+    def _star_boundary_conditions(self) -> None:
+
+        ny = self.fields.ny
+        nx = self.fields.nx
+
+        self.fields.u_star = self.fields.u_star.reshape(ny, nx)
+        self.fields.v_star = self.fields.v_star.reshape(ny, nx)
+
+        self.fields.u_star[1:-1, 0]  =   -self.fields.u_star[1:-1, 1]    # left wall
+        self.fields.u_star[1:-1, -1] =   -self.fields.u_star[1:-1, -2]   # right wall
+        self.fields.v_star[0, 1:-1]  =   -self.fields.v_star[1, 1:-1]    # top wall
+        self.fields.v_star[-1, 1:-1] =   -self.fields.v_star[-2, 1:-1]   # bottom wall
+
+
+        self.fields.u_star = self.fields.u_star.reshape(ny*nx)
+        self.fields.v_star = self.fields.v_star.reshape(ny*nx)
+
+
+    def _setup_preconditioners(self):
+        ny, nx = self.fields.ny, self.fields.nx  # includes ghost layers
+        pin = (ny // 2) * nx + nx // 2
+
+        A = self.ops.poisson().copy()
+        A0 = A.copy()
+
+        # Pin method for indeterminant systems, take middle row and pin pressure value to 0
+        _A = A[pin, :].copy()
+        A[pin, :] = 0.0
+        A[:, pin] = 0.0
+        A[pin, pin] = 1.0
+
+        ilu = spilu(A.tocsc())
+        M = LinearOperator(A.shape, matvec=ilu.solve, dtype=A.dtype)
+
+        return A, A0, M, pin
+        
