@@ -1,9 +1,8 @@
 import numpy as np
+
 from numba import jit
-from scipy.sparse import diags_array, csr_array, kron, eye_array
-
 from src.solver.field import Fields
-
+from scipy.sparse import diags_array, csr_array, kron, eye_array
 
 @jit(nopython=True)
 def ADI(aP, aE, aW, aN, aS, rhs: np.ndarray, field_of_interest: np.ndarray, Nx, Nz) -> np.ndarray:

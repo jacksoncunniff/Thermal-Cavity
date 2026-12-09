@@ -1,4 +1,6 @@
 import io
+import os
+import datetime as dt
 import csv
 import logging
 from pathlib import Path
@@ -39,5 +41,13 @@ class IOManager:
         np.savez_compressed(path, step=step, time=time, **fields)
 
 
+    def final_fields(self, step, time, **fields):
+        date = dt.datetime.today().strftime('%Y-%m-%d')
+        i=0
+        path = self.directory / f"{date}_fields-final_{i}.npz"
+        while os.path.exists(path):
+            i+=1
+
+        np.savez_compressed(path, step=step, time=time, **fields)
 
 

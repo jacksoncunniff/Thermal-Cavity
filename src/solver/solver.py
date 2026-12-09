@@ -43,6 +43,8 @@ class Solver:
         This method executes the fractional step method with a pressure-free prediction
         on the provided computational domain until tmax. 
         """
+
+        # Initialization of variables and operators
         t = 0.0
         F = self.fields
         tmax = self.tmax
@@ -52,15 +54,19 @@ class Solver:
         L = self.ops.linear
         N = self.ops.nonlinear
 
+        # create logger to record residuals
         log = self.logger
         log.configure_log(("step", "time", "continuity", "momentum", "temp"))
 
+        # pressure poisson solver variables that need to be outside of while-loop
         A, A0, M, pinIdx = self._setup_preconditioners()
 
         momentum_res = 1.0
 
         while momentum_res > 1e-4:
 
+            # =================================
+            # Start of fractional step method (pressure-free predictor formulation)
             # Enfoce/update boundary conditions
             self._boundary_conditions(t) # requires a time step to check if there are periodic/time dependent functions in BC          
 
@@ -73,13 +79,13 @@ class Solver:
             # Enforce u_star & v_star boundary conditions
             self._star_boundary_conditions()
 
-            # Corrector Step
-            phi, iters, continuity = self.poisson_solve(A, A0, M, pinIdx)
+            # Corrector Step to determine pseudo-pressure
+            phi, continuity = self.poisson_solve(A, A0, M, pinIdx)
 
-            # update from corrector 
+            # update velocities from pseudo-pressure corrector 
             F.u = -dt * Gx(phi) + F.u_star
             F.v = -dt * Gy(phi) + F.v_star
-            F.pressure += phi
+            F.pressure = phi    # pressure isn't really utilized in this case, but recoded none the less
 
             # residual calculations
             momentum_res, Tres = self._calc_residuals(F.u, F.u_old, F.v, F.v_old, F.T, F.T_old)
@@ -93,10 +99,12 @@ class Solver:
 
             if (t+dt)>tmax:
                 t = tmax
-            t += dt
-            # print(t)
-            print(momentum_res)
+            else:
+                t += dt
+            
+            # print(momentum_res)
 
+            # --> Log the residuals to produce diagnostics and convergence plots <--
             step = round(t/dt)
             log.record(
                 step=step,
@@ -106,20 +114,20 @@ class Solver:
                 temp = Tres
             )
 
+            # --> Transient save intervals, for future transient (as sim converges to steady state) output? <--
             # save_interval=100
             # if step % save_interval == 0:
         
         # end of while loop ========================================
 
-        self.iomanager.snapshot(step, t, u=F.u, v=F.v, phi=phi, temperature=F.T)
+        # save the final set of fields to ~/output
+        self.iomanager.final_fields(step, t, u=F.u, v=F.v, phi=phi, temperature=F.T)
 
-        pass
 
 
     def poisson_solve(self, A, A0, M, pinIdx) -> np.ndarray:
         # assemble coeff. matrix from discretized poisson operator
         
-        #TODO - to sparse format later, csc or csr
         ny, nx = self.fields.ny, self.fields.nx  # includes ghost layers
         pin = pinIdx
 
@@ -130,6 +138,8 @@ class Solver:
         self.x0 = None
 
         # Pin method for indeterminant systems, take middle row and pin pressure value to 0
+        # A matrix is already provided with pinned coefficients
+        # A0 matrix is copy of A with physical equations (not pinned)
         _b = b[pin].copy()
         b[pin] = 0
         
@@ -144,27 +154,16 @@ class Solver:
 
         solve_residual = b - A @ x
         original_residual = b_original - A0 @ x
+        rhs = b_original.reshape(self.ops.Ny-2, self.ops.Nx-2)[1:-1, 1:-1]
 
         # print("GMRES residual max:", np.max(np.abs(solve_residual)))
         # print("original residual max:", np.max(np.abs(original_residual)))
         # print("original residual at pin:", original_residual[pin])
 
-        ax = A @ x
-        residual = b - ax
-
-        rhs = b_original.reshape(self.ops.Ny-2, self.ops.Nx-2)[1:-1, 1:-1]
-
-        # print("physical RHS sum:", b_original.sum())
-        # print("physical RHS absolute sum:", np.abs(b_original).sum())
-
-        # print("GMRES exit code:", exit_code)
-        # print("max absolute residual:", np.linalg.norm(residual, ord=np.inf))
-
         continuity = self.mesh.dt * original_residual
         
-        iters=0
         phi = np.pad(x.reshape(ny-2, nx-2), pad_width=1, mode="edge").ravel()
-        return phi, iters, continuity
+        return phi, continuity
 
     def _boundary_conditions(self, time: float) -> None:
         # This function will update the boundary conditions at a given time. This function will mostly

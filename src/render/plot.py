@@ -1,4 +1,5 @@
 import math
+import csv
 import numpy as np
 import matplotlib.pyplot as plt
 
@@ -17,8 +18,6 @@ class Plotter:
         
         self.outputdir = outputDir
         self.mesh = mesh
-        self.ghia_data_yL = [0.0625, 0.1719, 0.5, 0.8516, 0.9688]
-        self.ghia_data_u =  [-0.04192, -0.10150, -0.20581, 0.23151, 0.78871]
 
     def plot2DScalar(self, field: np.ndarray):
 
@@ -211,3 +210,56 @@ class Plotter:
 
         fig.suptitle(title)
         return fig, axes
+
+
+class ValidationDataReader:
+    
+    def __init__(self):
+        self.validation_path = self.project_root() / 'tests' / 'ghia-validation-data.csv'
+        # self.data = np.loadtxt(self.validation_path, delimiter=",")
+
+    # def read_centerline(
+    #     self,
+    #     path: str | Path,
+    #     axis: str,
+    #     reynolds: int,
+    # ) -> tuple[np.ndarray, np.ndarray]:
+    #     axis = axis.strip().lower()
+    #     if axis not in ("x", "y"):
+    #         raise ValueError("axis must be 'x' or 'y'.")
+
+    #     with Path(path).open(encoding="utf-8-sig", newline="") as file:
+    #         header = next(csv.reader(file))
+    #         data = np.loadtxt(file, delimiter=",", ndmin=2)
+    #         x_col = header.index("x")
+
+    #         # Search only the requested block because both blocks repeat the Re labels.
+    #         start, stop = (0, x_col) if axis == "y" else (x_col, len(header))
+    #         coordinate_col = header.index(axis, start, stop)
+    #         available_re = header[coordinate_col + 1:stop]
+
+    #         try:
+    #             value_col = header.index(str(reynolds), coordinate_col + 1, stop)
+    #         except ValueError:
+    #             available = ", ".join(available_re)
+    #             raise ValueError(
+    #                 f"Re={reynolds} is unavailable for axis {axis!r}. "
+    #                 f"Available Reynolds numbers are {available}."
+    #             ) from None
+
+    #         data = np.loadtxt(
+    #             file,
+    #             delimiter=",",
+    #             usecols=(coordinate_col, value_col),
+    #             ndmin=2,    
+    #         )
+
+    #     return data[:, 0], data[:, 1]    
+
+    def project_root(self) -> Path:
+        for parent in Path(__file__).resolve().parents:
+            if (parent / "requirements.txt").is_file() and (parent / "src" / "solver").is_dir():
+                return parent
+
+        raise FileNotFoundError(f"Could not locate the Thermal-Cavity root from {__file__}")
+
