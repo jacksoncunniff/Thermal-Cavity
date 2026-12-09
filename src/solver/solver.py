@@ -53,11 +53,13 @@ class Solver:
         N = self.ops.nonlinear
 
         log = self.logger
-        log.configure_log(("step", "time", "continuity"))
+        log.configure_log(("step", "time", "continuity", "momentum", "temp"))
 
         A, A0, M, pinIdx = self._setup_preconditioners()
 
-        while t < tmax:
+        momentum_res = 1.0
+
+        while momentum_res > 1e-4:
 
             # Enfoce/update boundary conditions
             self._boundary_conditions(t) # requires a time step to check if there are periodic/time dependent functions in BC          
@@ -79,6 +81,9 @@ class Solver:
             F.v = -dt * Gy(phi) + F.v_star
             F.pressure += phi
 
+            # residual calculations
+            momentum_res, Tres = self._calc_residuals(F.u, F.u_old, F.v, F.v_old, F.T, F.T_old)
+
             # once updated for this step, copy them to old set for next time iteration
             F.u_old = F.u.copy()
             F.v_old = F.v.copy()
@@ -89,18 +94,26 @@ class Solver:
             if (t+dt)>tmax:
                 t = tmax
             t += dt
-            print(t)
+            # print(t)
+            print(momentum_res)
 
-            step= round(t/tmax)
+            step = round(t/dt)
             log.record(
                 step=step,
                 time=t,
                 continuity=np.max(np.abs(continuity)),
+                momentum = momentum_res,
+                temp = Tres
             )
 
-            save_interval=10
-            if step % save_interval == 0:
-                self.iomanager.snapshot(step, t, u=F.u, v=F.v, phi=phi, temperature=F.T)
+            # save_interval=100
+            # if step % save_interval == 0:
+        
+        # end of while loop ========================================
+
+        self.iomanager.snapshot(step, t, u=F.u, v=F.v, phi=phi, temperature=F.T)
+
+        pass
 
 
     def poisson_solve(self, A, A0, M, pinIdx) -> np.ndarray:
@@ -132,8 +145,8 @@ class Solver:
         solve_residual = b - A @ x
         original_residual = b_original - A0 @ x
 
-        print("GMRES residual max:", np.max(np.abs(solve_residual)))
-        print("original residual max:", np.max(np.abs(original_residual)))
+        # print("GMRES residual max:", np.max(np.abs(solve_residual)))
+        # print("original residual max:", np.max(np.abs(original_residual)))
         # print("original residual at pin:", original_residual[pin])
 
         ax = A @ x
@@ -141,7 +154,7 @@ class Solver:
 
         rhs = b_original.reshape(self.ops.Ny-2, self.ops.Nx-2)[1:-1, 1:-1]
 
-        print("physical RHS sum:", b_original.sum())
+        # print("physical RHS sum:", b_original.sum())
         # print("physical RHS absolute sum:", np.abs(b_original).sum())
 
         # print("GMRES exit code:", exit_code)
@@ -152,7 +165,6 @@ class Solver:
         iters=0
         phi = np.pad(x.reshape(ny-2, nx-2), pad_width=1, mode="edge").ravel()
         return phi, iters, continuity
-
 
     def _boundary_conditions(self, time: float) -> None:
         # This function will update the boundary conditions at a given time. This function will mostly
@@ -174,8 +186,6 @@ class Solver:
         vfield[:, -1]   = 0
 
         #TODO implement temperature fields 
-        
-
 
     def _star_boundary_conditions(self) -> None:
 
@@ -193,7 +203,6 @@ class Solver:
 
         self.fields.u_star = self.fields.u_star.reshape(ny*nx)
         self.fields.v_star = self.fields.v_star.reshape(ny*nx)
-
 
     def _setup_preconditioners(self):
         ny, nx = self.fields.ny, self.fields.nx  # includes ghost layers
@@ -213,3 +222,17 @@ class Solver:
 
         return A, A0, M, pin
         
+    def _calc_residuals(self, u, uold, v, vold, T, Told):
+        
+        def physical(a):
+            return a.reshape(self.fields.ny, self.fields.nx)[1:-1, 1:-1]
+        
+
+        du = physical(u) - physical(uold)
+        dv = physical(v) - physical(vold)
+        momentum_res = np.max(np.hypot(du, dv)) / self.mesh.dt
+
+        #TODO
+        Tres = 0
+
+        return momentum_res, Tres

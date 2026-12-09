@@ -8,7 +8,14 @@ When dataclass has frozen=True, the object cannot be modified after creation
 """
 
 @dataclass(frozen=True)
-class FixedTemperature:
+class GenericBoundaryCondition:
+    # generic robin condition
+    # g = a*u + b * du/dn
+    a: float
+    b: float
+
+@dataclass(frozen=True)
+class FixedTemperature(GenericBoundaryCondition):
     value: float
 
 @dataclass(frozen=True)
@@ -39,3 +46,4 @@ class CavityBoundaries:
     left: NoSlipWall
     bottom: NoSlipWall
     right: NoSlipWall
+

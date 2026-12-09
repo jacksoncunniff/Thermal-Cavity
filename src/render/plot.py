@@ -1,8 +1,9 @@
 import math
 import numpy as np
-from pathlib import Path
 import matplotlib.pyplot as plt
 
+from pathlib import Path
+from collections.abc import Mapping, Sequence
 from src.solver.mesh import Mesh
 
 class Plotter:
@@ -16,6 +17,8 @@ class Plotter:
         
         self.outputdir = outputDir
         self.mesh = mesh
+        self.ghia_data_yL = [0.0625, 0.1719, 0.5, 0.8516, 0.9688]
+        self.ghia_data_u =  [-0.04192, -0.10150, -0.20581, 0.23151, 0.78871]
 
     def plot2DScalar(self, field: np.ndarray):
 
@@ -96,7 +99,115 @@ class Plotter:
         return fig, ax
 
 
-    def plot1DScalar(self,):
+    def plot1DScalar(
+        self,
+        field,
+        x=None,
+        xlab: str = "",
+        ylab: str = "",
+        title: str = "",
+        *,
+        cmap: str = "tab10",
+        dots: str | None = None
+    ):
+        named = isinstance(field, Mapping)
 
-        pass
+        if x is None:
+            if not named:
+                raise ValueError("Provide x or a mapping of labels to (x, values) pairs.")
+            datasets = [
+                (label, x_values, y_values)
+                for label, (x_values, y_values) in field.items()
+            ]
+        elif named:
+            datasets = [(label, x, values) for label, values in field.items()]
+        else:
+            values = np.asarray(field)
+            if values.ndim not in (1, 2):
+                raise ValueError("Provide a 1D dataset or a 2D array with one dataset per row.")
+            datasets = [
+                (f"Dataset {i}", x, row)
+                for i, row in enumerate(np.atleast_2d(values), start=1)
+            ]
 
+        if not datasets:
+            raise ValueError("Provide at least one dataset.")
+
+        curves = []
+        for label, x_values, y_values in datasets:
+            xs = np.asarray(x_values)
+            ys = np.asarray(y_values)
+            if xs.ndim != 1 or xs.size == 0 or ys.shape != xs.shape:
+                raise ValueError(
+                    f"{label!r} needs matching nonempty 1D arrays, "
+                    f"got x shape {xs.shape} and y shape {ys.shape}."
+                )
+            curves.append((label, xs, ys))
+
+        fig, ax = plt.subplots(figsize=(8, 5), layout="constrained")
+        palette = plt.get_cmap(cmap)
+        colors = palette(np.arange(len(curves)) % palette.N)
+
+        for (label, xs, ys), color in zip(curves, colors):
+            if label == dots:
+                ax.plot(xs, ys, label=label, color=color, marker=".", linestyle="None")
+            else:
+                ax.plot(xs, ys, label=label, color=color)
+
+        ax.set(xlabel=xlab, ylabel=ylab, title=title)
+        if named or len(curves) > 1:
+            ax.legend()
+
+        return fig, ax
+
+
+
+    def plot2DContour(
+        self,
+        fields: np.ndarray | Mapping[str, np.ndarray],
+        xlab: str,
+        ylab: str,
+        title: str,
+        *,
+        field_label: str = "Field value",
+        levels: int = 20,
+        cmap: str = "viridis",
+    ):
+        nx, ny = self.mesh.Nx, self.mesh.Ny  # physical cell counts
+        dx, dy = self.mesh.dx, self.mesh.dy
+
+        x = (np.arange(nx) + 0.5) * dx
+        y = (np.arange(ny) + 0.5) * dy
+
+        panels = fields if isinstance(fields, Mapping) else {field_label: fields}
+        if not panels:
+            raise ValueError("Provide at least one scalar field.")
+
+        fig, axes = plt.subplots(
+            1, len(panels),
+            figsize=(6 * len(panels), 5),
+            layout="constrained",
+            squeeze=False,
+        )
+        axes = axes[0]
+
+        for ax, (label, field) in zip(axes, panels.items()):
+            values = np.asarray(field)
+
+            if values.size == (ny + 2) * (nx + 2):
+                values = values.reshape(ny + 2, nx + 2)[1:-1, 1:-1]
+            elif values.size == ny * nx:
+                values = values.reshape(ny, nx)
+            else:
+                raise ValueError(
+                    f"{label!r} has {values.size} values. Expected "
+                    f"{ny * nx} physical cells or {(ny + 2) * (nx + 2)} with ghosts."
+                )
+
+            contours = ax.contourf(x, y, values, levels=levels, cmap=cmap)
+            ax.set(xlabel=xlab, ylabel=ylab, xlim=(0, nx * dx), ylim=(ny * dy, 0))
+            ax.set_aspect("equal")
+            fig.colorbar(contours, ax=ax, label=label)
+
+        fig.suptitle(title)
+        return fig, axes
