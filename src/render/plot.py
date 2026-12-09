@@ -5,6 +5,7 @@ import matplotlib.pyplot as plt
 
 from pathlib import Path
 from collections.abc import Mapping, Sequence
+from typing import List
 from src.solver.mesh import Mesh
 
 class Plotter:
@@ -12,7 +13,7 @@ class Plotter:
     def __init__(
         self,
         outputDir: str,
-        mesh: Mesh
+        mesh: Mesh | None
 
     ):
         
@@ -107,7 +108,7 @@ class Plotter:
         title: str = "",
         *,
         cmap: str = "tab10",
-        dots: str | None = None
+        dots: List[str] | None = None
     ):
         named = isinstance(field, Mapping)
 
@@ -148,7 +149,7 @@ class Plotter:
         colors = palette(np.arange(len(curves)) % palette.N)
 
         for (label, xs, ys), color in zip(curves, colors):
-            if label == dots:
+            if dots.__contains__(label):
                 ax.plot(xs, ys, label=label, color=color, marker=".", linestyle="None")
             else:
                 ax.plot(xs, ys, label=label, color=color)

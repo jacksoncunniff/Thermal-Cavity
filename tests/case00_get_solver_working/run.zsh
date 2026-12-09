@@ -18,6 +18,7 @@ dt=1e-3
 t=30
 re=100
 ulid=1
+o="output/${nx}x${ny}_Re${re}"
 ord=2
 
 
@@ -31,6 +32,6 @@ PYTHONPATH="$PROJECT_DIR${PYTHONPATH:+:$PYTHONPATH}" \
             --re "$re"      \
             --ulid "$ulid"  \
             --ord "$ord"    \
-            # --o "$o" \
+            --o "$o" \
         
 

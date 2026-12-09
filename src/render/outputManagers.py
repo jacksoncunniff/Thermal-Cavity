@@ -43,11 +43,16 @@ class IOManager:
 
     def final_fields(self, step, time, **fields):
         date = dt.datetime.today().strftime('%Y-%m-%d')
-        i=0
+        i = 0
         path = self.directory / f"{date}_fields-final_{i}.npz"
-        while os.path.exists(path):
-            i+=1
+
+        while path.exists():
+            i += 1
+            path = self.directory / f"{date}_fields-final_{i}.npz"
 
         np.savez_compressed(path, step=step, time=time, **fields)
+
+    def run_statistics(self, *args):
+        path = self.directory / f"{directory.name}"
 
 
