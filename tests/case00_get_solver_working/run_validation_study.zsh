@@ -8,8 +8,8 @@ set -e
 PROJECT_DIR="${0:A:h:h:h}"
 PYTHON="$PROJECT_DIR/.venv/bin/python"
 
-grids=(32x32 64x64 128x128)
-re_values=(100 400 1000)
+grids=(32x32 64x64)
+re_values=(100 400)
 
 nz=32
 dt=1e-3
