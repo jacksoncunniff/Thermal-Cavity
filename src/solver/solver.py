@@ -97,6 +97,8 @@ class Solver:
             # =================================
 
 
+
+
             if (t+dt)>tmax:
                 t = tmax
             else:
@@ -174,7 +176,7 @@ class Solver:
         ufield = f.u.reshape(f.ny, f.nx)
         vfield = f.v.reshape(f.ny, f.nx)
 
-        ufield[0, :]    = self.ulid
+        ufield[0, 1:-1] = 2 * self.ulid - ufield[1, 1:-1]
         ufield[-1, :]   = 0
         ufield[:, 0]    = 0
         ufield[:, -1]   = 0
