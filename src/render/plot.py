@@ -20,32 +20,92 @@ class Plotter:
         self.outputdir = outputDir
         self.mesh = mesh
 
-    def plot2DScalar(self, field: np.ndarray):
+    def plot2DScalar(
+        self,
+        field,
+        x_edges=None,
+        z_edges=None,
+        xlab: str = "x [μm]",
+        ylab: str = "Depth [μm]",
+        title: str = "",
+        *,
+        cmap: str = "viridis",
+        field_label: str = "Field",
+        vmin: float | None = None,
+        vmax: float | None = None,
+    ):
+        if (x_edges is None) != (z_edges is None):
+            raise ValueError("Provide both x_edges and z_edges.")
 
-        x_edges = np.arange(self.mesh.Nx + 1) * mesh.dx
-        z_edges = np.arange(self.mesh.Nz + 1) * mesh.dz
+        if isinstance(field, Mapping):
+            datasets = list(field.items())
+        else:
+            values = np.asarray(field)
+            if values.ndim == 2:
+                datasets = [(field_label, values)]
+            elif values.ndim == 3:
+                datasets = [
+                    (f"Dataset {i}", values_2d)
+                    for i, values_2d in enumerate(values, start=1)
+                ]
+            else:
+                raise ValueError("Provide a 2D field or a 3D stack of 2D fields.")
 
-        fig, ax = plt.subplots(figsize=(8, 5), layout="constrained")
+        if not datasets:
+            raise ValueError("Provide at least one field.")
 
-        image = ax.pcolormesh(
-            x_edges,
-            z_edges,
-            field,
-            shading="flat",
-            # cmap="inferno",
+        panels = []
+        for label, data in datasets:
+            if isinstance(data, tuple) and len(data) == 3:
+                xs, zs, values = data
+            else:
+                if x_edges is None:
+                    if self.mesh is None:
+                        raise ValueError("Provide grid edges or set self.mesh.")
+                    x_edges = np.arange(self.mesh.Nx + 1) * self.mesh.dx
+                    z_edges = np.arange(self.mesh.Nz + 1) * self.mesh.dz
+                xs, zs, values = x_edges, z_edges, data
+
+            xs, zs, values = map(np.asarray, (xs, zs, values))
+            if xs.ndim != 1 or zs.ndim != 1 or min(xs.size, zs.size) < 2:
+                raise ValueError(f"{label!r} needs 1D x and z edge arrays.")
+
+            expected = (zs.size - 1, xs.size - 1)
+            if values.shape != expected:
+                raise ValueError(
+                    f"{label!r} has shape {values.shape}; expected {expected} "
+                    "from its edge arrays."
+                )
+
+            panels.append((label, xs, zs, values))
+
+        ncols = min(3, len(panels))
+        nrows = (len(panels) + ncols - 1) // ncols
+        fig, axes = plt.subplots(
+            nrows, ncols,
+            figsize=(6 * ncols, 5 * nrows),
+            layout="constrained",
+            squeeze=False,
         )
 
-        ax.set(
-            xlabel="x [μm]",
-            ylabel="Depth [μm]",
-            title="field",
-        )
-        ax.set_aspect("equal")
-        ax.invert_yaxis()
+        for ax, (label, xs, zs, values) in zip(axes.flat, panels):
+            image = ax.pcolormesh(
+                xs, zs, values, shading="flat", cmap=cmap, vmin=vmin, vmax=vmax
+            )
+            ax.set(xlabel=xlab, ylabel=ylab)
+            ax.set_title(title or label if len(panels) == 1 else label)
+            ax.set_aspect("equal")
+            ax.invert_yaxis()
+            fig.colorbar(image, ax=ax, label=field_label)
 
-        fig.colorbar(image, ax=ax, label="Field")
+        for ax in axes.ravel()[len(panels):]:
+            fig.delaxes(ax)
 
-        return fig, ax
+        if len(panels) > 1 and title:
+            fig.suptitle(title)
+
+        active_axes = axes.ravel()[:len(panels)]
+        return fig, active_axes[0] if len(panels) == 1 else active_axes
         
 
     def plot2DVector(self, u: np.ndarray, v: np.ndarray, xlab: str, ylab: str, title: str):
@@ -97,7 +157,6 @@ class Plotter:
         fig.colorbar(arrows, ax=ax, label="Speed [m/s]")
 
         return fig, ax
-
 
     def plot1DScalar(
         self,

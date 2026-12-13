@@ -18,6 +18,8 @@ class Solver:
         mesh: Mesh,
         fields: Fields,
         Re: float,
+        Gr: float,
+        Pr: float,
         tmax: float,
         ops: Operators,
         ulid: float,
@@ -30,11 +32,13 @@ class Solver:
         self.mesh = mesh
         self.fields = fields
         self.Re = Re
+        self.Gr = Gr
         self.tmax = tmax
         self.ops = ops
         self.ulid = ulid
         self.iomanager = io
         self.logger = logger
+        self.Pr = Pr
 
         pass
 
@@ -63,18 +67,21 @@ class Solver:
 
         momentum_res = 1.0
 
+        E = EnergyModule(F, self.mesh, self.Re, self.Pr, self.ops)
+        print(f"Gr: {self.Gr}")
         while momentum_res > 1e-4:
 
             # =================================
             # Start of fractional step method (pressure-free predictor formulation)
             # Enfoce/update boundary conditions
             self._boundary_conditions(t) # requires a time step to check if there are periodic/time dependent functions in BC          
+            E.boundary_conditions()
 
             # Predictor Step - pressure-free
             N1 = N(F.u, F.v)            # nonlinear operator evaluated for new time step
             N0 = N(F.u_old, F.v_old)    # nonlinear operator evaluated for previous timestep
             F.u_star = (dt/2) * (3 * N1[0] - N0[0]) + (dt/2) * (1/self.Re) * L(F.u + F.u_star) + F.u
-            F.v_star = (dt/2) * (3 * N1[1] - N0[1]) + (dt/2) * (1/self.Re) * L(F.v + F.v_star) + F.v
+            F.v_star = (dt/2) * (3 * N1[1] - N0[1]) + (dt/2) * (1/self.Re) * L(F.v + F.v_star) + F.v - (dt/2)*(self.Gr / self.Re**2 * F.T)
 
             # Enforce u_star & v_star boundary conditions
             self._star_boundary_conditions()
@@ -96,9 +103,13 @@ class Solver:
             # End of fraction step method
             # =================================
 
+            # Energy equation solve, utilizing updated velocities
+            energy_residual = E.solve()
 
 
 
+
+            # Variable updates
             if (t+dt)>tmax:
                 t = tmax
             else:
@@ -113,13 +124,13 @@ class Solver:
                 time=t,
                 continuity=np.max(np.abs(continuity)),
                 momentum = momentum_res,
-                temp = Tres
+                temp = energy_residual
             )
 
             # --> Transient save intervals, for future transient (as sim converges to steady state) output? <--
             # save_interval=100
-            # if step % save_interval == 0:
-        
+            if step % 1000 == 0:
+                print(f"Step: {step}")
         # end of while loop ========================================
 
         # save the final set of fields to ~/output
@@ -185,8 +196,6 @@ class Solver:
         vfield[-1, :]   = 0
         vfield[:, 0]    = 0
         vfield[:, -1]   = 0
-
-        #TODO implement temperature fields 
 
     def _star_boundary_conditions(self) -> None:
 

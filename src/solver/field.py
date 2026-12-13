@@ -27,6 +27,6 @@ class Fields:
         self.dvdx: np.ndarray = np.zeros(shape)
         self.dvdy: np.ndarray = np.zeros(shape)
 
-        self.T: np.ndarray = np.ones(shape) * 300         # Initialize to 300K
-        self.T_old: np.ndarray = np.ones(shape) * 300         # Initialize to 300K
+        self.T: np.ndarray = np.zeros(shape)    
+        self.T_old: np.ndarray = np.zeros(shape)
 

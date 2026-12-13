@@ -26,6 +26,8 @@ def setup():
     parser.add_argument("--dt", type=float, default=1e-6)
     parser.add_argument("--t", type=float, default=10)
     parser.add_argument("--re", type=float, default=100)
+    parser.add_argument("--pr", type=float, default=0.71)
+    parser.add_argument("--gr", type=float, default=1e5)
     parser.add_argument("--ulid", type=float, default=1)
     parser.add_argument("--ord", type=int, default=2)
     parser.add_argument("--o", type=Path, default=Path.cwd() / "output", help="Output directory (default: ./output)")    # output folder
@@ -45,6 +47,8 @@ def setup():
         "Re": args.re,
         "order": args.ord,
         "ulid": args.ulid,
+        "Pr":args.pr,
+        "Gr":args.gr,
     }
 
 
@@ -72,6 +76,8 @@ if __name__ == "__main__":
         mesh=mesh, 
         fields=F, 
         Re=vars["Re"],
+        Gr=vars["Gr"],
+        Pr=vars["Pr"],
         tmax=vars["time"], 
         ops=operators,
         ulid=vars["ulid"],

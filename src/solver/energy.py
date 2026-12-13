@@ -1,7 +1,14 @@
 import numpy as np
 
-from numba import jit
 from dataclasses import dataclass
+import numpy as np
+import scipy.sparse as sps
+from scipy.linalg import inv
+from scipy.sparse.linalg import gmres, LinearOperator
+
+from src.solver.mesh import Mesh
+from src.solver.field import Fields
+from src.solver.operators import Operators
 
 """
 This file is to create the energy solve module that will feed into the overall solve loop.
@@ -13,8 +20,120 @@ The governing equation is outlined in ~/notebooks/thermal_module.ipynb
 
 class EnergyModule:
 
-    def __init__():
-        pass
+    def __init__(
+    
+    self,    
+    fields: Fields,
+    mesh: Mesh,
+    Re: float,
+    Pr: float,
+    ops: Operators
+    
+    ):
+        self.fields = fields
+        self.mesh = mesh
+        self.Re = Re
+        self.Pr = Pr
+        self.ops = ops
+        self.M = None
+        self.L = None
+        self.R = None
+        self.T0 = None
+
+
+    def solve(self):
+        if self.M is None:
+            self.L, self.M, self.R = self._coeffMatrices()
+            self.T0 = self.fields.T
+
+        # ========
+        self.boundary_conditions()
+        self.fields.T_old = self.fields.T
+        
+        # setup LHS/RHS matrices
+        adv = self._advective_term()
+        lhs = self.L + adv
+        rhs = self.R - adv
+        b = rhs @ self.fields.T_old
+
+        T, info = gmres(lhs, b, x0=self.T0, M=self.M, rtol=0.0, atol=1e-7) 
+        if info != 0:
+            raise RuntimeError(f"Temperature GMRES did not converge: {info}")
+
+        # print(f"Tmax ={np.max(T)}")
+        self.fields.T = T
+
+        residual = b - lhs @ T
+        residual = np.max(np.abs(residual))
+        return residual
+
+    def boundary_conditions(self):
+
+        T = self.fields.T
+        nx = self.fields.nx
+        ny = self.fields.ny
+        n = nx * ny
+
+        Tfield = T.reshape((ny, nx))
+
+        # dirichlet BC top and bottom
+        Tfield[0, 1:-1] = 2 * 1.0 - Tfield[1, 1:-1]
+        Tfield[-1, 1:-1] = 2 * 0.0 - Tfield[-2, 1:-1]
+
+        # homogeneous neumann BC left and right
+        Tfield[1:-1, 0] = Tfield[1:-1, 1]
+        Tfield[1:-1, -1] = Tfield[-2:-1, 1]
+
+        T = Tfield.ravel().copy()
+
+    def _coeffMatrices(self):
+        dx = self.mesh.dx
+        k = self.mesh.dt
+        dy = self.mesh.dy
+        Pr = self.Pr
+        Re = self.Re
+        Pe = Pr * Re
+        u = self.fields.u
+        v = self.fields.v
+        nx = self.fields.nx # has ghost cells built-in
+        ny = self.fields.ny # has ghost cells built-in
+
+        Dx = self.ops.Dx
+        Dxx = self.ops.Dxx
+        Dy = self.ops.Dy
+        Dyy = self.ops.Dyy
+
+        I = sps.eye_array(m=nx*ny)
+
+        L = I - (k/2) * (Dxx/Pe) - (k/2) * (Dyy/Pe) 
+        R = I + (k/2) * (Dxx/Pe) + (k/2) * (Dyy/Pe)  
+
+        # ILU Factorized lhs_diffusion
+        ilu = sps.linalg.spilu(L.tocsc())
+        
+        # preconditioner to try
+        M = LinearOperator(L.shape, matvec=ilu.solve, dtype=L.dtype)
+        # M = inv(M)
+
+        return L, M, R
+
+    
+    def _advective_term(self):
+        k = self.mesh.dt
+        u = self.fields.u
+        v = self.fields.v
+        nx = self.fields.nx # has ghost cells built-in
+        ny = self.fields.ny # has ghost cells built-in
+        n = nx * ny
+
+        Dx = self.ops.Dx
+        Dy = self.ops.Dy
+        U = sps.diags_array([u], offsets=[0], shape=(n,n), format='csr')
+        V = sps.diags_array([v], offsets=[0], shape=(n,n), format='csr')
+       
+        return (k/2) * (U @ Dx + V @ Dy) 
+
+
 
 
     def getNusseltNumber() -> Tuple(float, float):
@@ -32,4 +151,4 @@ class EnergyModule:
 
         return 0.0,  0.0
 
-    pass
+    

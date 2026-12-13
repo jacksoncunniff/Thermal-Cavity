@@ -190,7 +190,6 @@ class Operators:
 
     def linear(self, x: np.ndarray):
         # Viscous / linear operator that performs a laplace operation on field varaible passed
-
         return self.Dxx @ x + self.Dyy @ x
 
     def nonlinear(self, u, v):
@@ -203,8 +202,7 @@ class Operators:
         # x & y are flat vectors
         return self.Dx @ x + self.Dy @ y
 
-    # def poisson(self):
-        
+    # def poisson(self):     
     #     return (self.Dxx + self.Dyy)
 
     def poisson(self):
