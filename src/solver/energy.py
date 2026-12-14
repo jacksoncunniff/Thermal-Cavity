@@ -39,24 +39,26 @@ class EnergyModule:
         self.L = None
         self.R = None
         self.T0 = None
+        self.physical_mask = np.pad(np.ones((self.fields.ny - 2, self.fields.nx - 2), dtype=bool), 1, constant_values=False).ravel()
 
 
     def solve(self):
         if self.M is None:
-            self.L, self.M, self.R = self._coeffMatrices()
+            self.L, self.M, self.R, self.b0 = self._coeffMatrices()
             self.T0 = self.fields.T
 
         # ========
         self.boundary_conditions()
-        self.fields.T_old = self.fields.T
+        self.fields.T_old = self.fields.T.copy()
         
         # setup LHS/RHS matrices
-        adv = self._advective_term()
+        adv = self._advective_term().multiply(self.physical_mask[:, None]).tocsr()
         lhs = self.L + adv
-        rhs = self.R - adv
-        b = rhs @ self.fields.T_old
+        b = (self.R - adv) @ self.fields.T_old
+        b[~self.physical_mask] = self.b0[~self.physical_mask] 
 
-        T, info = gmres(lhs, b, x0=self.T0, M=self.M, rtol=0.0, atol=1e-7) 
+        
+        T, info = gmres(lhs, b, x0=self.fields.T_old, M=self.M, rtol=0.0, atol=1e-7) 
         if info != 0:
             raise RuntimeError(f"Temperature GMRES did not converge: {info}")
 
@@ -65,7 +67,34 @@ class EnergyModule:
 
         residual = b - lhs @ T
         residual = np.max(np.abs(residual))
+
+
         return residual
+
+
+    def _apply_temperature_bc_rows(self, lhs, b):
+        ny, nx = self.fields.ny, self.fields.nx  # includes one ghost layer
+        idx = np.arange(ny * nx).reshape(ny, nx)  # same C order as T.ravel()
+
+        A = lhs.tolil(copy=True)
+        b = np.asarray(b, dtype=float).ravel().copy()
+
+        # Each row imposes T_ghost + coefficient * T_adjacent = wall_rhs.
+        walls = (
+            (idx[0, 1:-1],  idx[1, 1:-1],  +1.0, 2.0),  # top: T_wall = 1
+            (idx[-1, 1:-1], idx[-2, 1:-1], +1.0, 0.0),  # bottom: T_wall = 0
+            (idx[:, 0],     idx[:, 1],     -1.0, 0.0),  # insulated left
+            (idx[:, -1],    idx[:, -2],    -1.0, 0.0),  # insulated right
+        )
+
+        for ghosts, adjacent, coefficient, wall_rhs in walls:
+            for ghost, interior in zip(ghosts, adjacent):
+                A[ghost, :] = 0.0
+                A[ghost, ghost] = 1.0
+                A[ghost, interior] = coefficient
+                b[ghost] = wall_rhs
+
+        return A.tocsr(), b
 
     def boundary_conditions(self):
 
@@ -115,7 +144,10 @@ class EnergyModule:
         M = LinearOperator(L.shape, matvec=ilu.solve, dtype=L.dtype)
         # M = inv(M)
 
-        return L, M, R
+        b0 = R @ self.fields.T
+        L, b0 = self._apply_temperature_bc_rows(L, b0)
+
+        return L, M, R, b0
 
     
     def _advective_term(self):

@@ -28,5 +28,5 @@ class Fields:
         self.dvdy: np.ndarray = np.zeros(shape)
 
         self.T: np.ndarray = np.zeros(shape)    
-        self.T_old: np.ndarray = np.zeros(shape)
+        self.T_old: np.ndarray = np.ones(shape)
 

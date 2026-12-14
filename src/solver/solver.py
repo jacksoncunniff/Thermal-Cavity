@@ -66,10 +66,11 @@ class Solver:
         A, A0, M, pinIdx = self._setup_preconditioners()
 
         momentum_res = 1.0
+        Tres = 1.0
 
         E = EnergyModule(F, self.mesh, self.Re, self.Pr, self.ops)
         print(f"Gr: {self.Gr}")
-        while momentum_res > 1e-4:
+        while ((momentum_res > 1e-4) | (Tres > 1e-4)):
 
             # =================================
             # Start of fractional step method (pressure-free predictor formulation)
@@ -115,13 +116,16 @@ class Solver:
                 time=t,
                 continuity=np.max(np.abs(continuity)),
                 momentum = momentum_res,
-                temp = energy_residual
+                temp = Tres
             )
 
             # --> Transient save intervals, for future transient (as sim converges to steady state) output? <--
             # save_interval=100
             if step % 1000 == 0:
                 print(f"Step: {step}")
+
+            if step > 100000:
+                break
         # end of while loop ========================================
 
         # save the final set of fields to ~/output
@@ -232,8 +236,6 @@ class Solver:
         du = physical(u) - physical(uold)
         dv = physical(v) - physical(vold)
         momentum_res = np.max(np.hypot(du, dv)) / self.mesh.dt
-
-        #TODO
-        Tres = 0
-
+        Tres = np.max((physical(T) - physical(Told)) / self.mesh.dt)
+        
         return momentum_res, Tres
