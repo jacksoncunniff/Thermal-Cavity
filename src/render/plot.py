@@ -203,12 +203,13 @@ class Plotter:
                 )
             curves.append((label, xs, ys))
 
-        fig, ax = plt.subplots(figsize=(8, 5), layout="constrained")
+        # fig, ax = plt.subplots(figsize=(8, 5), layout="constrained")
+        fig, ax = plt.subplots()
         palette = plt.get_cmap(cmap)
         colors = palette(np.arange(len(curves)) % palette.N)
 
         for (label, xs, ys), color in zip(curves, colors):
-            if dots.__contains__(label):
+            if dots is not None and label in dots:
                 ax.plot(xs, ys, label=label, color=color, marker=".", linestyle="None")
             else:
                 ax.plot(xs, ys, label=label, color=color)

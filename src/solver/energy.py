@@ -82,7 +82,7 @@ class EnergyModule:
 
         # homogeneous neumann BC left and right
         Tfield[1:-1, 0] = Tfield[1:-1, 1]
-        Tfield[1:-1, -1] = Tfield[-2:-1, 1]
+        Tfield[1:-1, -1] = Tfield[1:-1, -2]
 
         T = Tfield.ravel().copy()
 

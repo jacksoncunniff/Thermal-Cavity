@@ -107,17 +107,8 @@ class Solver:
             energy_residual = E.solve()
 
 
-
-
-            # Variable updates
-            if (t+dt)>tmax:
-                t = tmax
-            else:
-                t += dt
-            
-            # print(momentum_res)
-
             # --> Log the residuals to produce diagnostics and convergence plots <--
+            t += dt
             step = round(t/dt)
             log.record(
                 step=step,
