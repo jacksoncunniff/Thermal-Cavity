@@ -124,7 +124,7 @@ class Solver:
             if step % 1000 == 0:
                 print(f"Step: {step}")
 
-            if step > 100000:
+            if step > 300000:
                 break
         # end of while loop ========================================
 

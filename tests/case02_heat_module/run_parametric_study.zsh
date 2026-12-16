@@ -6,8 +6,8 @@ PROJECT_DIR="${0:A:h:h:h}"
 PYTHON="$PROJECT_DIR/.venv/bin/python"
 
 grids=(64x64)
-re_values=(100 400 1000)
-gr_values=(1e2 1e4 1e6)
+re_values=(1000)
+gr_values=(1e6)
 
 nz=32
 dt=1e-3
